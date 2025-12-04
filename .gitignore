@@ -1,34 +1,112 @@
-# Build directory
+# Build directories
 build/
+bin/
+obj/
+out/
+cmake-build-*/
 
-# Compiled binaries
-*.o
-*.a
-*.so
-*.exe
+# Compiled executables
 FractionKangaroo
 test_bigint256
 test_secp256k1
+*.exe
+*.out
+*.app
 
-# Test outputs
-*.txt
-!CMakeLists.txt
+# Object files
+*.o
+*.ko
+*.obj
+*.elf
 
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
+# Precompiled headers
+*.gch
+*.pch
 
-# IDE files
+# Libraries
+*.lib
+*.a
+*.la
+*.lo
+*.so
+*.so.*
+*.dylib
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.cmake
+compile_commands.json
+CTestTestfile.cmake
+_deps/
+
+# IDE specific
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# macOS
 .DS_Store
 
-# Checkpoint files
+# Kangaroo work files
+inkangaroo.txt
+kangaroo_result.txt
+kangaroo_stdout.txt
 currentwork.txt
-recovery_*.txt
+work.txt
+
+# Output files
+win.txt
+*.log
+
+# Debug files
+inkangaroo_pos_*.txt
+kangaroo_stdout_pos_*.txt
+
+# Test scripts
+test_*.py
+manual_*.py
+verify_*.py
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Backup files
+*.bak
+*.old
+*.backup
+*~
+README.old.md
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Core dumps
+core
+core.*
+*.core
+
+# Environment files
+.env
+.env.local
+
+# Coverage reports
+*.gcov
+*.gcda
+*.gcno
+
+# Valgrind output
+valgrind-*.log
+massif.out.*
+
+# GDB history
+.gdb_history
+
+# Documentation (allow .md files)
+!*.md
+!CMakeLists.txt

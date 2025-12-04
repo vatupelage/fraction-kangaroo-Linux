@@ -22,22 +22,20 @@ private:
     Secp256k1 curve_;
 
     // Algorithm state
-    BigInt256 original_range_start_;  // Original undivided range start
-    BigInt256 range_start_;
-    BigInt256 range_end_;
+    BigInt256 range_start_;          // Divided range start (after >> dbit)
+    BigInt256 range_end_;            // Divided range end (after >> dbit)
     BigInt256 range_width_;
     BigInt256 divisor_;
     Point target_pubkey_;
     Point divided_pubkey_;           // Immutable: P_target / divisor
     Point fraction_point_;           // Immutable: G / divisor
-    Point subtraction_point_;        // Immutable: -(G * range_start)
+    Point subtraction_point_;        // Immutable: -(G * divided_range_start)
     BigInt256 current_position_;
 
     // Checkpoint management
     std::atomic<bool> should_stop_{false};
     std::thread checkpoint_thread_;
     std::chrono::steady_clock::time_point start_time_;
-    bool collision_detected_ = false;
 
     // Configuration fingerprint
     std::string config_fingerprint_;

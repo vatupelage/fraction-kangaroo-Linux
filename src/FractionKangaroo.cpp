@@ -52,9 +52,6 @@ void FractionKangaroo::Initialize() {
     std::cout << "START RANGE= " << range_start_.GetHex() << std::endl;
     std::cout << "  END RANGE= " << range_end_.GetHex() << std::endl;
 
-    // Save original range start before division
-    original_range_start_ = range_start_;
-
     // Parse target public key
     target_pubkey_ = curve_.ParsePublicKey(config_.target_pubkey);
 
@@ -146,9 +143,11 @@ void FractionKangaroo::ComputeFractionPoint() {
 }
 
 void FractionKangaroo::ComputeSubtractionPoint() {
-    // Subtraction point = -(G * original_range_start)
-    // This matches the Windows PureBasic code: PubkeyBIG = -(G * PrivBIG) where PrivBIG is the range start
-    subtraction_point_ = curve_.Multiply(curve_.G, original_range_start_);
+    // Subtraction point = -(G * divided_range_start)
+    // We use range_start_ which has already been divided by 2^dbit
+    // This shifts the search space to start at 0 for the Kangaroo solver
+    // Kangaroo searches [0, width] and returns offset from divided_range_start
+    subtraction_point_ = curve_.Multiply(curve_.G, range_start_);
     subtraction_point_ = curve_.Negate(subtraction_point_);
 }
 
@@ -161,11 +160,6 @@ void FractionKangaroo::Run() {
         if (RunKangarooAtPosition()) {
             found = true;
             break;
-        }
-
-        if (collision_detected_) {
-            // Collision in solver output: skip result but still advance to next position
-            collision_detected_ = false;
         }
 
         // Advance to next position (simple increment - all state recomputed in RunKangarooAtPosition)
@@ -229,11 +223,6 @@ bool FractionKangaroo::RunKangarooAtPosition() {
 
     std::cout << "SearchX  : " << search_pubkey.x.GetHex() << std::endl;
     std::cout << "ShiftedX : " << shifted_pubkey.x.GetHex() << std::endl;
-    if (!fraction_offset.IsInfinity()) {
-        std::cout << "FractionX: " << fraction_offset.x.GetHex() << std::endl;
-    } else {
-        std::cout << "FractionX: (infinity - position 0)" << std::endl;
-    }
 
     // Create Kangaroo job file
     std::string job_file = "inkangaroo.txt";
@@ -252,20 +241,16 @@ bool FractionKangaroo::RunKangarooAtPosition() {
 
     BigInt256 zero;
     zero.SetZero();
+    std::string pubkey_uncompressed = curve_.SerializePublicKey(shifted_pubkey, false);
+
     job << zero.GetHex() << std::endl;
     job << range_width_.GetHex() << std::endl;
-    // JeanLuc's kangaroo expects uncompressed pubkeys like the original PureBasic version
-    job << curve_.SerializePublicKey(shifted_pubkey, false) << std::endl;
+    job << pubkey_uncompressed << std::endl;
     job.close();
 
     // Execute Kangaroo
     if (!ExecuteKangaroo(job_file, output_file)) {
         std::cout << "Kangaroo did not find key in this range" << std::endl;
-        return false;
-    }
-
-    if (collision_detected_) {
-        std::cout << "Kangaroo reported a collision; discarding this run." << std::endl;
         return false;
     }
 
@@ -343,22 +328,12 @@ bool FractionKangaroo::ExecuteKangaroo(const std::string& job_file, const std::s
 
     std::cout << "Kangaroo finished with exit code: " << exit_code << std::endl;
 
-    // Scan log for collision notice
-    collision_detected_ = false;
-    std::ifstream log(log_file);
-    if (log.is_open()) {
-        std::string line;
-        while (std::getline(log, line)) {
-            if (line.find("Collision detected") != std::string::npos) {
-                collision_detected_ = true;
-                std::cout << "Solver reported a collision. Halting further positions." << std::endl;
-                break;
-            }
-        }
-        log.close();
-    }
+    // NOTE: Kangaroo-256 outputs "[DEBUG] Collision detected!" when tame and wild kangaroos meet.
+    // This is NORMAL behavior and indicates success, not an error!
+    // The collision message just means the algorithm worked correctly.
+    // We should NOT treat this as an error condition.
 
-    // Check if result file exists
+    // Simply check if result file exists - if Kangaroo found a solution, it will write the file
     return Utils::FileExists(output_file);
 }
 
@@ -393,19 +368,22 @@ bool FractionKangaroo::ParseKangarooResult(const std::string& output_file, BigIn
 }
 
 BigInt256 FractionKangaroo::ReconstructPrivateKey(const BigInt256& kangaroo_solution) {
-    // Full key = (kangaroo_solution * divisor) + current_position + original_range_start
-    // The subtraction of G*range_start in the pubkey transformation is compensated
-    // by adding range_start back in the reconstruction.
-    // All operations must be modulo N (curve order)
+    // Kangaroo found k in range [0, width] where width = divided_end - divided_start
+    // k represents offset from divided_range_start
+    // Full key = ((k + divided_range_start) * divisor) + position
+    //
+    // Step 1: Add divided range start to kangaroo solution
+    // (range_start_ has already been divided by 2^dbit at this point)
+    BigInt256 with_divided_start;
+    with_divided_start.AddModN(kangaroo_solution, range_start_);
 
+    // Step 2: Multiply by divisor to scale back to original range
     BigInt256 scaled_result;
-    scaled_result.MulModN(kangaroo_solution, divisor_);
+    scaled_result.MulModN(with_divided_start, divisor_);
 
-    BigInt256 with_position;
-    with_position.AddModN(scaled_result, current_position_);
-
+    // Step 3: Add position (the fractional offset)
     BigInt256 final_result;
-    final_result.AddModN(with_position, original_range_start_);
+    final_result.AddModN(scaled_result, current_position_);
 
     return final_result;
 }
