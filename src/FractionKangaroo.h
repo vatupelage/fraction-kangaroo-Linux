@@ -28,10 +28,9 @@ private:
     BigInt256 range_width_;
     BigInt256 divisor_;
     Point target_pubkey_;
-    Point divided_pubkey_;
-    Point fraction_point_;
-    Point current_fraction_;
-    Point subtraction_point_;
+    Point divided_pubkey_;           // Immutable: P_target / divisor
+    Point fraction_point_;           // Immutable: G / divisor
+    Point subtraction_point_;        // Immutable: -(G * range_start)
     BigInt256 current_position_;
 
     // Checkpoint management

@@ -7,8 +7,6 @@
 #include <iomanip>
 
 void Checkpoint::Save(const std::string& filename, const CheckpointData& data) {
-    Secp256k1 curve;
-
     // Write to temp file first for atomic operation
     std::string temp_filename = filename + ".temp";
     std::ofstream file(temp_filename);
@@ -19,12 +17,6 @@ void Checkpoint::Save(const std::string& filename, const CheckpointData& data) {
 
     // Write position
     file << data.current_position.GetHex() << std::endl;
-
-    // Write current pubkey (compressed)
-    file << curve.SerializePublicKey(data.current_pubkey, true) << std::endl;
-
-    // Write current fraction (compressed)
-    file << curve.SerializePublicKey(data.current_fraction, true) << std::endl;
 
     // Write config fingerprint
     file << data.config_fingerprint << std::endl;
@@ -45,7 +37,6 @@ CheckpointData Checkpoint::Load(const std::string& filename) {
     }
 
     CheckpointData data;
-    Secp256k1 curve;
 
     std::string line;
 
@@ -54,18 +45,6 @@ CheckpointData Checkpoint::Load(const std::string& filename) {
         throw std::runtime_error("Invalid recovery file: missing position");
     }
     data.current_position.SetHex(line);
-
-    // Read current pubkey
-    if (!std::getline(file, line) || line.empty()) {
-        throw std::runtime_error("Invalid recovery file: missing pubkey");
-    }
-    data.current_pubkey = curve.ParsePublicKey(line);
-
-    // Read current fraction
-    if (!std::getline(file, line) || line.empty()) {
-        throw std::runtime_error("Invalid recovery file: missing fraction");
-    }
-    data.current_fraction = curve.ParsePublicKey(line);
 
     // Read config fingerprint
     if (!std::getline(file, line) || line.empty()) {

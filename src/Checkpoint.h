@@ -7,9 +7,10 @@
 
 struct CheckpointData {
     BigInt256 current_position;
-    Point current_pubkey;
-    Point current_fraction;
     std::string config_fingerprint;
+
+    // Note: We only save position. All other state (divided_pubkey, fraction_point, etc.)
+    // is recomputed from the configuration on load, ensuring consistency.
 };
 
 class Checkpoint {

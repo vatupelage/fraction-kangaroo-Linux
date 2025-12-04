@@ -103,16 +103,9 @@ void FractionKangaroo::Initialize() {
         InitializeFromCheckpoint();
     } else {
         current_position_.SetHex(config_.start_position);
-        current_fraction_ = fraction_point_;
 
-        if (current_position_.IsNonZero()) {
-            if (current_position_ >= divisor_) {
-                throw std::runtime_error("Position is out of range");
-            }
-            // Recover state from position
-            current_fraction_ = curve_.Multiply(fraction_point_, current_position_);
-            Point neg_fraction = curve_.Negate(current_fraction_);
-            divided_pubkey_ = curve_.Add(divided_pubkey_, neg_fraction);
+        if (current_position_ >= divisor_) {
+            throw std::runtime_error("Position is out of range");
         }
     }
 
@@ -133,8 +126,6 @@ void FractionKangaroo::InitializeFromCheckpoint() {
     }
 
     current_position_ = checkpoint.current_position;
-    divided_pubkey_ = checkpoint.current_pubkey;
-    current_fraction_ = checkpoint.current_fraction;
 
     std::cout << "Recovered position: " << current_position_.GetHex() << std::endl;
 }
@@ -177,12 +168,7 @@ void FractionKangaroo::Run() {
             collision_detected_ = false;
         }
 
-        // Advance to next position
-        Point neg_fraction = curve_.Negate(current_fraction_);
-        divided_pubkey_ = curve_.Add(divided_pubkey_, neg_fraction);
-
-        current_fraction_ = curve_.Add(current_fraction_, fraction_point_);
-
+        // Advance to next position (simple increment - all state recomputed in RunKangarooAtPosition)
         BigInt256 one(1);
         BigInt256 next_pos;
         next_pos.Add(current_position_, one);
@@ -212,14 +198,42 @@ void FractionKangaroo::Run() {
 }
 
 bool FractionKangaroo::RunKangarooAtPosition() {
+    // Recompute transformation for current position
     // Windows algorithm: shifted_pubkey = (P_target - G*position)/divisor - G*range_start
-    // divided_pubkey_ already equals (P_target - G*position)/divisor
-    // So we subtract G * original_range_start
-    Point shifted_pubkey = curve_.Add(divided_pubkey_, subtraction_point_);
+    //
+    // Step 1: Compute fraction offset = (G/divisor) * position
+    Point fraction_offset;
+    if (current_position_.IsZero()) {
+        // At position 0: no fraction offset (use infinity/identity)
+        fraction_offset = Point();  // Infinity point
+        fraction_offset.SetInfinity();
+    } else {
+        // At position p > 0: offset = fraction_point * p
+        fraction_offset = curve_.Multiply(fraction_point_, current_position_);
+    }
 
-    std::cout << "SearchX  : " << divided_pubkey_.x.GetHex() << std::endl;
+    // Step 2: Compute search_pubkey = divided_pubkey - fraction_offset
+    //         where divided_pubkey = P_target / divisor (constant)
+    Point search_pubkey;
+    if (fraction_offset.IsInfinity()) {
+        // P - infinity = P
+        search_pubkey = divided_pubkey_;
+    } else {
+        Point neg_offset = curve_.Negate(fraction_offset);
+        search_pubkey = curve_.Add(divided_pubkey_, neg_offset);
+    }
+
+    // Step 3: Compute shifted_pubkey = search_pubkey - G*range_start
+    //         (subtraction_point_ = -(G * range_start))
+    Point shifted_pubkey = curve_.Add(search_pubkey, subtraction_point_);
+
+    std::cout << "SearchX  : " << search_pubkey.x.GetHex() << std::endl;
     std::cout << "ShiftedX : " << shifted_pubkey.x.GetHex() << std::endl;
-    std::cout << "FractionX: " << current_fraction_.x.GetHex() << std::endl;
+    if (!fraction_offset.IsInfinity()) {
+        std::cout << "FractionX: " << fraction_offset.x.GetHex() << std::endl;
+    } else {
+        std::cout << "FractionX: (infinity - position 0)" << std::endl;
+    }
 
     // Create Kangaroo job file
     std::string job_file = "inkangaroo.txt";
@@ -247,11 +261,6 @@ bool FractionKangaroo::RunKangarooAtPosition() {
     // Execute Kangaroo
     if (!ExecuteKangaroo(job_file, output_file)) {
         std::cout << "Kangaroo did not find key in this range" << std::endl;
-        return false;
-    }
-
-    if (collision_detected_) {
-        std::cout << "Kangaroo reported a collision; discarding this run." << std::endl;
         return false;
     }
 
@@ -432,12 +441,10 @@ void FractionKangaroo::SaveCheckpointNow() {
     try {
         CheckpointData data;
         data.current_position = current_position_;
-        data.current_pubkey = divided_pubkey_;
-        data.current_fraction = current_fraction_;
         data.config_fingerprint = config_fingerprint_;
 
         Checkpoint::Save("currentwork.txt", data);
-        std::cout << "Checkpoint saved" << std::endl;
+        std::cout << "Checkpoint saved at position " << current_position_.GetHex() << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Failed to save checkpoint: " << e.what() << std::endl;
     }
